@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BaseMarks プレビュー</title>
+    <link rel="stylesheet" href="preview.css">
+    <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js" defer></script>
+</head>
+<body>
+    <header class="appHeader">
+        <h1 class="appHeader__title">BaseMarks プレビュー</h1>
+    </header>
+
+    <main class="appMain">
+        <!-- ============= LEFT: Preview ============= -->
+        <section class="previewArea" aria-label="プレビュー">
+            <div class="previewArea__canvasWrap">
+                <canvas id="previewCanvas" width="600" height="600"
+                        aria-label="刻印完成イメージ"></canvas>
+                <p id="previewHint" class="previewArea__hint">↓マークを選ぶとここに表示されます</p>
+            </div>
+            <div class="previewArea__meta">
+                <div class="previewArea__metaItem">
+                    <span class="previewArea__metaLabel">選択中マーク:</span>
+                    <span id="selectedMarkName" class="previewArea__metaValue">未選択</span>
+                </div>
+                <div class="previewArea__metaItem">
+                    <span class="previewArea__metaLabel">viewBox:</span>
+                    <span id="selectedViewbox" class="previewArea__metaValue">―</span>
+                </div>
+            </div>
+        </section>
+
+        <!-- ============= RIGHT: Controls ============= -->
+        <aside class="controlsArea" aria-label="コントロール">
+
+            <!-- ===== Section: Mark Source ===== -->
+            <details class="ctrlSection" open>
+                <summary class="ctrlSection__title">① フォント / マークを用意</summary>
+                <div class="ctrlSection__body">
+
+                    <div id="fontPackZone" class="dropZone" tabindex="0"
+                         aria-label="フォントパックをドロップ/選択"
+                         title="IcoMoon zip / selection.json / woff / ttf に対応">
+                        <p class="dropZone__text">
+                            <strong>フォントパック</strong> をドロップ
+                            <small>or <button type="button" id="fontPackBtn" class="dropZone__btn">選択</button></small>
+                        </p>
+                        <input type="file" id="fontPackInput"
+                               accept=".zip,.json,.woff,.ttf,.otf,application/zip,application/json"
+                               multiple hidden>
+                        <div id="fontPackStatus" class="fontPackStatus" aria-live="polite">
+                            <span class="fontPackStatus__badge" data-state="empty">未読込</span>
+                            <span class="fontPackStatus__detail">IcoMoon zip をドロップ</span>
+                        </div>
+                    </div>
+
+                    <details class="subSection">
+                        <summary class="subSection__title">追加マーク (任意)</summary>
+                        <div class="subSection__body">
+                            <div id="dropZone" class="dropZone dropZone--sub" tabindex="0"
+                                 aria-label="SVGをドロップ/選択"
+                                 title="フォント未収録のマークを試作するときに使用">
+                                <p class="dropZone__text">
+                                    SVG をドロップ
+                                    <small>or <button type="button" id="fileBtn" class="dropZone__btn">選択</button></small>
+                                </p>
+                                <input type="file" id="fileInput" accept=".svg,image/svg+xml" multiple hidden>
+                            </div>
+
+                            <div class="textMarkAdder" aria-label="テキスト/絵文字を追加">
+                                <div class="textMarkAdder__row">
+                                    <input type="text" id="textMarkInput" class="textMarkAdder__text"
+                                           maxlength="20" placeholder="ABC / あ / ★ / 🐱">
+                                    <button type="button" id="addTextMarkBtn"
+                                            class="btn btn--primary btn--sm">＋追加</button>
+                                </div>
+                                <div class="textMarkAdder__opts">
+                                    <select id="textMarkFont" class="textMarkAdder__select" title="フォント">
+                                        <option value="sans-serif">sans-serif</option>
+                                        <option value="serif">serif</option>
+                                        <option value="monospace">monospace</option>
+                                        <option value="'Yu Gothic', 'YuGothic', 'Hiragino Sans', system-ui, sans-serif">游ゴシック</option>
+                                        <option value="'Yu Mincho', 'YuMincho', 'Hiragino Mincho ProN', serif">游明朝</option>
+                                        <option value="'Noto Sans JP', sans-serif">Noto Sans JP</option>
+                                        <option value="'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', sans-serif">絵文字</option>
+                                    </select>
+                                    <label class="textMarkAdder__check">
+                                        <input type="checkbox" id="textMarkBold"><span>太字</span>
+                                    </label>
+                                    <label class="textMarkAdder__check" title="絵文字は自動でON / 単色化したいテキストにも">
+                                        <input type="checkbox" id="textMarkBitmap"><span>単色化</span>
+                                    </label>
+                                </div>
+                            </div>
+                        </div>
+                    </details>
+
+                    <div class="markListSearch">
+                        <input type="search" id="markSearch" placeholder="🔍 絞り込み"
+                               class="markListSearch__input">
+                        <span id="markCount" class="markListSearch__count">―</span>
+                        <button type="button" id="clearMarks" class="btn btn--ghost btn--sm"
+                                title="追加マークと調整値をクリア (フォントは残る)">クリア</button>
+                    </div>
+                    <div class="batchToolbar" id="batchToolbar">
+                        <button type="button" id="selectAllMarks"
+                                class="btn btn--ghost btn--sm" title="チェック全ON">
+                            ☑ 全選択
+                        </button>
+                        <button type="button" id="deselectAllMarks"
+                                class="btn btn--ghost btn--sm" title="チェック全OFF">
+                            ☐ 全解除
+                        </button>
+                        <span class="batchToolbar__count">
+                            チェック: <strong id="batchSelectedCount">0</strong>
+                        </span>
+                        <label class="batchToolbar__editToggle" title="ON中はスライダー操作がチェック中マーク全てに同期">
+                            <input type="checkbox" id="batchEditMode">
+                            <span>一括編集</span>
+                        </label>
+                    </div>
+                    <div id="markList" class="markList" role="listbox"
+                         aria-label="読み込み済みマーク一覧"></div>
+                </div>
+            </details>
+
+            <!-- ===== Section: Position & Size ===== -->
+            <details class="ctrlSection" open>
+                <summary class="ctrlSection__title">② 位置とサイズを調整</summary>
+                <div class="ctrlSection__body">
+                    <div class="sliderGroup">
+                        <label class="sliderGroup__label" for="markOffsetX">
+                            横位置 (viewBox %)
+                            <input type="number" id="markOffsetXNum" class="sliderGroup__num"
+                                   step="0.5" min="-50" max="50" value="0">
+                        </label>
+                        <input type="range" id="markOffsetX" class="sliderGroup__slider"
+                               min="-50" max="50" step="0.5" value="0">
+                    </div>
+
+                    <div class="sliderGroup">
+                        <label class="sliderGroup__label" for="markOffsetY">
+                            縦位置 (viewBox %)
+                            <input type="number" id="markOffsetYNum" class="sliderGroup__num"
+                                   step="0.5" min="-50" max="50" value="0">
+                        </label>
+                        <input type="range" id="markOffsetY" class="sliderGroup__slider"
+                               min="-50" max="50" step="0.5" value="0">
+                    </div>
+
+                    <div class="sliderGroup">
+                        <label class="sliderGroup__label" for="markScale">
+                            スケール (%)
+                            <input type="number" id="markScaleNum" class="sliderGroup__num"
+                                   step="1" min="10" max="200" value="100">
+                        </label>
+                        <input type="range" id="markScale" class="sliderGroup__slider"
+                               min="10" max="200" step="1" value="100">
+                    </div>
+
+                    <div class="ctrlSection__btnRow">
+                        <button type="button" id="resetTransform" class="btn btn--secondary"
+                                title="現在マークの offset / scale を 0/100% に">
+                            現在マークをリセット
+                        </button>
+                        <button type="button" id="resetSelectedTransform"
+                                class="btn btn--secondary" disabled
+                                title="チェック中マーク全ての調整値をリセット">
+                            チェック中をリセット
+                        </button>
+                    </div>
+                </div>
+            </details>
+
+            <!-- ===== Section: Export Mark SVG ===== -->
+            <details class="ctrlSection" open>
+                <summary class="ctrlSection__title">SVG 書き出し</summary>
+                <div class="ctrlSection__body">
+                    <div class="formGroup">
+                        <label class="formGroup__label" title="本体(背)のサイズ。縦を空欄にすると本体比から自動算出">
+                            サイズ (mm)
+                        </label>
+                        <div class="exportSizeRow">
+                            <input type="number" id="exportWidthMm" class="formGroup__input exportSizeRow__input"
+                                   min="0" max="500" step="0.1" value="35"
+                                   placeholder="横" title="横 mm (0/空欄=単位なし)">
+                            <span class="exportSizeRow__sep">×</span>
+                            <input type="number" id="exportHeightMm" class="formGroup__input exportSizeRow__input"
+                                   min="0" max="500" step="0.1" value=""
+                                   placeholder="自動" title="縦 mm (空欄=本体比から自動)">
+                            <span class="exportSizeRow__unit">mm</span>
+                        </div>
+                    </div>
+
+                    <div class="formGroup">
+                        <label class="formGroup__label" for="exportFrameMode"
+                               title="xTool等が中身でトリミングしないように本体サイズの枠を同梱">
+                            本体枠
+                        </label>
+                        <select id="exportFrameMode" class="formGroup__input">
+                            <option value="dashed">破線 (推奨)</option>
+                            <option value="solid">実線</option>
+                            <option value="cornerMarks">トンボのみ</option>
+                            <option value="transparent">透明矩形</option>
+                            <option value="none">なし</option>
+                        </select>
+                    </div>
+
+                    <div class="formGroup">
+                        <label class="formGroup__label" for="exportMarkColorMode"
+                               title="白マーク等が見えなくなる対策で既定は黒固定">
+                            マーク色
+                        </label>
+                        <select id="exportMarkColorMode" class="formGroup__input">
+                            <option value="black">黒固定 (推奨)</option>
+                            <option value="face">面色のまま</option>
+                        </select>
+                    </div>
+
+                    <div class="ctrlSection__btnRow">
+                        <button type="button" id="downloadPlacedMarkSvg"
+                                class="btn btn--primary" disabled
+                                title="現在マークを本体サイズの SVG で出力">
+                            ⬇ 現在マークをDL
+                        </button>
+                        <button type="button" id="downloadPlacedMarkSvgBatch"
+                                class="btn btn--secondary" disabled
+                                title="チェック中マークをそれぞれ per-mark 調整値で一括出力">
+                            ⬇ チェック中をDL (<span id="placedMarkBatchCount">0</span>)
+                        </button>
+                    </div>
+                </div>
+            </details>
+
+            <!-- ===== Section: Output (JS / JSON) ===== -->
+            <details class="ctrlSection" open>
+                <summary class="ctrlSection__title">③ 調整値の入出力</summary>
+                <div class="ctrlSection__body">
+                    <div class="ctrlSection__btnRow">
+                        <button type="button" id="downloadAdjustmentsJs"
+                                class="btn btn--primary" disabled
+                                title="BASEに上げて NFC.html から script src= で読み込む形式">
+                            ⬇ .js
+                        </button>
+                        <button type="button" id="downloadAdjustmentsJson"
+                                class="btn btn--secondary" disabled>
+                            ⬇ .json
+                        </button>
+                        <button type="button" id="copyAdjustmentsJson"
+                                class="btn btn--secondary" disabled
+                                title="JSONをクリップボードへ">
+                            📋 コピー
+                        </button>
+                        <button type="button" id="loadAdjustmentsJsonBtn"
+                                class="btn btn--secondary"
+                                title=".js / .json を読み込んで作業再開">
+                            📂 読み込み
+                        </button>
+                        <input type="file" id="loadAdjustmentsJsonInput"
+                               accept=".js,.json,application/json,text/javascript" hidden>
+                    </div>
+                    <details class="codePreview">
+                        <summary>出力プレビュー</summary>
+                        <pre id="jsonOutput" class="codePreview__code">―</pre>
+                    </details>
+                </div>
+            </details>
+
+            <!-- ===== Section: Color (Variation) ===== -->
+            <details class="ctrlSection">
+                <summary class="ctrlSection__title">色 (商品バリエーション)</summary>
+                <div class="ctrlSection__body">
+                    <div class="variationSelectRow">
+                        <div class="variationSelectRow__item">
+                            <label for="variationSelect1" class="formGroup__label">色1 (本体)</label>
+                            <select id="variationSelect1" class="formGroup__input"></select>
+                        </div>
+                        <div class="variationSelectRow__plus">+</div>
+                        <div class="variationSelectRow__item">
+                            <label for="variationSelect2" class="formGroup__label">色2 (面 / マーク)</label>
+                            <select id="variationSelect2" class="formGroup__input"></select>
+                        </div>
+                    </div>
+                    <div class="variationResult" id="variationResult" hidden>
+                        <span class="variationResult__label">送信値:</span>
+                        <code class="variationResult__value" id="variationResultText">―</code>
+                    </div>
+
+                    <div class="colorRow">
+                        <div class="colorRow__item">
+                            <label for="bodyColor">本体 (色1)</label>
+                            <div class="colorRow__inputs">
+                                <input type="color" id="bodyColor" value="#1a1a1a">
+                                <input type="text" id="bodyColorHex" class="colorRow__hex"
+                                       value="#1a1a1a" maxlength="7" spellcheck="false"
+                                       aria-label="本体色 hex">
+                                <button type="button" class="colorRow__copyBtn"
+                                        data-copy-target="bodyColorHex"
+                                        title="hexをコピー" aria-label="コピー">📋</button>
+                            </div>
+                        </div>
+                        <div class="colorRow__item">
+                            <label for="faceColor">面 / マーク (色2)</label>
+                            <div class="colorRow__inputs">
+                                <input type="color" id="faceColor" value="#ffffff">
+                                <input type="text" id="faceColorHex" class="colorRow__hex"
+                                       value="#ffffff" maxlength="7" spellcheck="false"
+                                       aria-label="面色 hex">
+                                <button type="button" class="colorRow__copyBtn"
+                                        data-copy-target="faceColorHex"
+                                        title="hexをコピー" aria-label="コピー">📋</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </details>
+
+            <!-- ===== Section: App Defaults ===== -->
+            <details class="ctrlSection">
+                <summary class="ctrlSection__title">アプリ既定値 (data-*)</summary>
+                <div class="ctrlSection__body" title="NFC.html 側のレンダリング既定値 (プレビュー専用 / 出力SVGには影響しない)">
+                    <div class="sliderGroup">
+                        <label class="sliderGroup__label" for="appMarkX">
+                            data-mark-x (%)
+                            <input type="number" id="appMarkXNum" class="sliderGroup__num"
+                                   step="1" min="0" max="100" value="68">
+                        </label>
+                        <input type="range" id="appMarkX" class="sliderGroup__slider"
+                               min="0" max="100" step="1" value="68">
+                    </div>
+                    <div class="sliderGroup">
+                        <label class="sliderGroup__label" for="appMarkY">
+                            data-mark-y (%)
+                            <input type="number" id="appMarkYNum" class="sliderGroup__num"
+                                   step="1" min="0" max="100" value="72">
+                        </label>
+                        <input type="range" id="appMarkY" class="sliderGroup__slider"
+                               min="0" max="100" step="1" value="72">
+                    </div>
+                    <div class="sliderGroup">
+                        <label class="sliderGroup__label" for="appMarkSize" title="短辺 min(w,h) に対する%">
+                            data-mark-size (%)
+                            <input type="number" id="appMarkSizeNum" class="sliderGroup__num"
+                                   step="0.5" min="1" max="100" value="17">
+                        </label>
+                        <input type="range" id="appMarkSize" class="sliderGroup__slider"
+                               min="1" max="100" step="0.5" value="17">
+                    </div>
+                    <div class="sliderGroup">
+                        <label class="sliderGroup__label" for="appMarkOpacity">
+                            data-mark-opacity
+                            <input type="number" id="appMarkOpacityNum" class="sliderGroup__num"
+                                   step="0.05" min="0" max="1" value="0.95">
+                        </label>
+                        <input type="range" id="appMarkOpacity" class="sliderGroup__slider"
+                               min="0" max="1" step="0.05" value="0.95">
+                    </div>
+                    <div class="formGroup">
+                        <label class="formGroup__label" for="bgColor">背景色 (data-bg-color)</label>
+                        <input type="color" id="bgColor" value="#B8B8B8">
+                    </div>
+                    <label class="checkboxRow" title="./watermark.png を読込 (任意配置)">
+                        <input type="checkbox" id="watermarkOn">
+                        <span>透かしを表示</span>
+                    </label>
+                    <div class="ctrlSection__btnRow">
+                        <button type="button" id="resetApp" class="btn btn--ghost">
+                            アプリ既定値に戻す
+                        </button>
+                    </div>
+                </div>
+            </details>
+
+            <!-- ===== Section: Body Drop Shadow ===== -->
+            <details class="ctrlSection">
+                <summary class="ctrlSection__title">本体ドロップシャドウ</summary>
+                <div class="ctrlSection__body">
+                    <label class="checkboxRow">
+                        <input type="checkbox" id="productShadowOn" checked>
+                        <span>有効</span>
+                    </label>
+
+                    <div class="colorRow">
+                        <div class="colorRow__item">
+                            <label for="productShadowColor">色</label>
+                            <div class="colorRow__inputs">
+                                <input type="color" id="productShadowColor" value="#000000">
+                                <input type="text" id="productShadowColorHex" class="colorRow__hex"
+                                       value="#000000" maxlength="7" spellcheck="false"
+                                       aria-label="影の色 hex">
+                            </div>
+                        </div>
+                        <div class="colorRow__item">
+                            <label for="productShadowAlpha">不透明度</label>
+                            <div class="colorRow__inputs">
+                                <input type="number" id="productShadowAlpha"
+                                       min="0" max="1" step="0.05" value="0.3"
+                                       class="colorRow__hex" aria-label="不透明度 0〜1">
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="sliderGroup">
+                        <label class="sliderGroup__label" for="productShadowBlur" title="短辺%">
+                            ぼかし
+                            <input type="number" id="productShadowBlurNum" class="sliderGroup__num"
+                                   step="0.5" min="0" max="30" value="4">
+                        </label>
+                        <input type="range" id="productShadowBlur" class="sliderGroup__slider"
+                               min="0" max="30" step="0.5" value="4">
+                    </div>
+
+                    <div class="sliderGroup">
+                        <label class="sliderGroup__label" for="productShadowOffsetX" title="短辺%">
+                            X
+                            <input type="number" id="productShadowOffsetXNum" class="sliderGroup__num"
+                                   step="0.5" min="-30" max="30" value="0">
+                        </label>
+                        <input type="range" id="productShadowOffsetX" class="sliderGroup__slider"
+                               min="-30" max="30" step="0.5" value="0">
+                    </div>
+
+                    <div class="sliderGroup">
+                        <label class="sliderGroup__label" for="productShadowOffsetY" title="短辺%">
+                            Y
+                            <input type="number" id="productShadowOffsetYNum" class="sliderGroup__num"
+                                   step="0.5" min="-30" max="30" value="2">
+                        </label>
+                        <input type="range" id="productShadowOffsetY" class="sliderGroup__slider"
+                               min="-30" max="30" step="0.5" value="2">
+                    </div>
+
+                    <div class="ctrlSection__btnRow">
+                        <button type="button" id="resetProductShadow" class="btn btn--ghost">
+                            既定値に戻す
+                        </button>
+                    </div>
+                </div>
+            </details>
+
+            <!-- ===== Section: Help ===== -->
+            <details class="ctrlSection">
+                <summary class="ctrlSection__title">使い方</summary>
+                <div class="ctrlSection__body">
+                    <ol class="helpList">
+                        <li>① フォントパック (IcoMoon zip) をドロップ</li>
+                        <li>② マークを選んでスライダーで位置・サイズを調整 (一括編集ONでチェック中に同期)</li>
+                        <li>③ SVG / JSON を書き出し</li>
+                        <li>追加マーク欄からフォント未収録の SVG / テキスト / 絵文字も試作可</li>
+                    </ol>
+                </div>
+            </details>
+        </aside>
+    </main>
+
+    <!-- NFC.html の productSvgTemplate (__BODY_COLOR__ / __FACE_COLOR__ をJSで置換) -->
+    <script type="image/svg+xml" id="productSvgTemplate"><svg width="1024" height="1024" viewBox="0 0 1024 1024" fill="none" xmlns="http://www.w3.org/2000/svg"><g clip-path="url(#clip0_1_3)"><path d="M115.212 128C108.618 128 102.089 129.354 95.9968 131.984C89.9048 134.614 84.3695 138.47 79.7068 143.33C75.0442 148.19 71.3456 153.96 68.8222 160.31C66.2988 166.66 65 173.467 65 180.34V439.452L69.4204 434.845L80.072 445.947H115.221V936.66C115.221 943.533 116.519 950.34 119.043 956.69C121.566 963.04 125.265 968.81 129.927 973.67C134.59 978.53 140.125 982.386 146.217 985.016C152.31 987.646 158.839 989 165.433 989H878.447C881.776 989 884.969 987.621 887.323 985.168C889.677 982.714 891 979.385 891 975.915V232.689C891 225.815 889.701 219.009 887.178 212.659C884.654 206.309 880.956 200.539 876.293 195.679C871.631 190.818 866.095 186.963 860.003 184.333C853.911 181.702 847.382 180.349 840.788 180.349H370.023V143.711L359.371 132.608L363.792 128H115.212Z" fill="__FACE_COLOR__"/><g clip-path="url(#clip1_1_3)"><mask id="mask0_1_3" style="mask-type:luminance" maskUnits="userSpaceOnUse" x="232" y="-117" width="827" height="861"><path d="M1058.89 -117H232.886V744H1058.89V-117Z" fill="white"/></mask><g mask="url(#mask0_1_3)"><path d="M283.098 -117C276.504 -117 269.975 -115.646 263.883 -113.016C257.791 -110.386 252.256 -106.53 247.593 -101.67C242.93 -96.8098 239.232 -91.0399 236.708 -84.6897C234.185 -78.3395 232.886 -71.5335 232.886 -64.6601V194.452L237.307 189.845L247.958 200.947H283.107V691.66C283.107 698.533 284.406 705.34 286.929 711.69C289.452 718.04 293.151 723.81 297.814 728.67C302.476 733.53 308.012 737.386 314.104 740.016C320.196 742.646 326.725 744 333.32 744H1046.33C1049.66 744 1052.86 742.621 1055.21 740.168C1057.56 737.714 1058.89 734.385 1058.89 730.915V-12.311C1058.89 -19.1848 1057.59 -25.9908 1055.06 -32.341C1052.54 -38.6912 1048.84 -44.4611 1044.18 -49.3213C1039.52 -54.1815 1033.98 -58.0369 1027.89 -60.6672C1021.8 -63.2975 1015.27 -64.6513 1008.67 -64.6513H537.908V-101.289L527.257 -112.392L531.678 -117H283.098Z" fill="__FACE_COLOR__"/></g></g></g><g clip-path="url(#clip2_1_3)"><path d="M115.058 999C101.782 999 89.0486 993.732 79.6611 984.355C70.2736 974.979 65 962.261 65 949L65 424L365.343 124H415.4V111.5C415.4 88.2936 424.629 66.0374 441.058 49.6279C457.486 33.2186 479.767 24 503 24C526.233 24 548.514 33.2186 564.942 49.6279C581.371 66.0374 590.6 88.2936 590.6 111.5V124H890.942C897.516 124 904.026 125.293 910.099 127.806C916.172 130.318 921.691 134.002 926.339 138.645C930.987 143.287 934.674 148.8 937.189 154.866C939.705 160.932 941 167.434 941 174L941 949C941 962.261 935.726 974.979 926.339 984.355C916.951 993.732 904.219 999 890.943 999L115.058 999ZM553.058 124.714C553.452 124.714 553.771 124.394 553.771 124V111.5C553.771 98.0497 548.423 85.1503 538.901 75.6396C529.38 66.1291 516.465 60.7863 503 60.7861C489.535 60.7863 476.621 66.1292 467.1 75.6396C457.578 85.1503 452.229 98.0496 452.229 111.5V124C452.229 124.394 452.549 124.714 452.943 124.714L553.058 124.714Z" fill="__BODY_COLOR__"/></g><defs><clipPath id="clip0_1_3"><rect width="826" height="861" fill="white" transform="translate(65 128)"/></clipPath><clipPath id="clip1_1_3"><rect width="826" height="861" fill="white" transform="translate(232.886 -117)"/></clipPath><clipPath id="clip2_1_3"><rect width="876" height="975" fill="white" transform="matrix(-1 0 0 -1 941 999)"/></clipPath></defs></svg></script>
+
+    <script src="preview.js" defer></script>
+</body>
+</html>
